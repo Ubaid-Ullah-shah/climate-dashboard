@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Climate Dashboard · NASA POWER Monthly 2000–2024</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1" integrity="sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ" crossorigin="anonymous"></script>
+<style>
+:root{
+  --canvas:#F6F8FB; --card:#FFFFFF; --ink:#2B3340; --muted:#6B7685; --line:#E3E8EF;
+  --blue:#6FB1F2; --navy:#DCEBFA; --orange:#F5A97A; --purple:#B9A3E3; --teal:#7FD1C7; --gold:#F7D774; --red:#EE8B8B; --green:#7CC79A;
+  --radius:6px; --gap:12px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Segoe UI",-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif;background:var(--canvas);color:var(--ink);font-size:13px;line-height:1.4}
+.wrap{max-width:1400px;margin:0 auto;padding:var(--gap)}
+
+/* Title bar */
+.titlebar{background:var(--navy);color:var(--ink);border-radius:var(--radius);padding:14px 20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.titlebar h1{font-size:20px;font-weight:600}
+.titlebar p{font-size:12px;color:var(--muted);margin-top:2px}
+.slicers{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.slicer{background:#fff;border:1px solid #C9DDF2;border-radius:4px;padding:6px 10px;display:flex;flex-direction:column;gap:2px}
+.slicer label{font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+.slicer select{background:transparent;color:var(--ink);border:none;font-size:13px;font-family:inherit;outline:none;cursor:pointer}
+.slicer select option{color:var(--ink)}
+.reset{background:var(--blue);color:#fff;border:none;border-radius:4px;padding:8px 12px;font-weight:600;cursor:pointer;font-size:12px}
+
+/* Grid */
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:var(--gap);margin-top:var(--gap)}
+.card{background:var(--card);border-radius:var(--radius);padding:14px 16px;box-shadow:0 1px 3px rgba(40,60,90,.06);min-width:0}
+.card h3{font-size:13px;font-weight:600;color:var(--ink);margin-bottom:2px}
+.card .sub{font-size:11px;color:var(--muted);margin-bottom:8px}
+.span-2{grid-column:span 2}.span-3{grid-column:span 3}.span-4{grid-column:span 4}.span-5{grid-column:span 5}.span-6{grid-column:span 6}.span-7{grid-column:span 7}.span-12{grid-column:span 12}
+.chart-box{position:relative;height:250px}
+
+/* KPI cards */
+.kpi{border-top:4px solid var(--blue);display:flex;flex-direction:column;justify-content:center}
+.kpi .label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.kpi .value{font-size:26px;font-weight:600;margin:4px 0 2px;color:var(--ink);white-space:nowrap}
+.kpi .value small{font-size:13px;font-weight:400;color:var(--muted)}
+.kpi .note{font-size:11px;color:var(--muted)}
+.kpi.up{border-top-color:var(--orange)}
+.kpi.rain{border-top-color:var(--teal)}
+.kpi.hum{border-top-color:var(--purple)}
+.kpi.wind{border-top-color:var(--gold)}
+.kpi.neg .note b{color:var(--red)}
+.kpi .note b{font-weight:600}
+
+/* Insights */
+.insights ul{list-style:none;display:flex;flex-direction:column;gap:9px}
+.insights li{display:flex;gap:10px;align-items:flex-start;font-size:12.5px}
+.insights .dot{flex:0 0 22px;height:22px;border-radius:50%;background:#DCEBFA;color:#2B3340;border:1.5px solid #6FB1F2;font-weight:700;font-size:11px;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.insights b{font-weight:600}
+.caveat{margin-top:10px;padding:8px 10px;background:#FFF8E1;border-left:3px solid var(--gold);font-size:11.5px;color:#5A4A00;border-radius:3px}
+
+/* Table */
+.table-wrap{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:4px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+thead th{position:sticky;top:0;background:#FAFAFA;text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);color:var(--muted);font-weight:600;cursor:pointer;user-select:none;white-space:nowrap}
+thead th:first-child,tbody td:first-child{text-align:left}
+thead th:hover{color:var(--ink)}
+tbody td{padding:7px 10px;border-bottom:1px solid #F0F0F0;text-align:right;font-variant-numeric:tabular-nums}
+tbody tr:hover{background:#F5F9FF}
+.bar-cell{position:relative}
+.bar-cell span{position:relative;z-index:1}
+.bar-cell i{position:absolute;right:6px;top:50%;transform:translateY(-50%);height:12px;background:var(--blue);opacity:.18;border-radius:2px;z-index:0}
+
+.footer{margin-top:var(--gap);font-size:11px;color:var(--muted);text-align:center;padding:6px}
+
+@media (max-width:1000px){
+  .span-2,.span-3{grid-column:span 6}
+  .span-4,.span-5,.span-6,.span-7{grid-column:span 12}
+}
+@media (max-width:600px){
+  .span-2,.span-3,.span-4,.span-5,.span-6,.span-7{grid-column:span 12}
+  .chart-box{height:220px}
+}
+@media print{
+  body{background:#fff}
+  .reset,.slicers{display:none}
+  .card{box-shadow:none;border:1px solid var(--line);break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Title bar + slicers -->
+  <header class="titlebar">
+    <div>
+      <h1>Climate Dashboard · Chakwal Area, Punjab</h1>
+      <p>NASA POWER (MERRA-2) monthly data · Lat 30.37°N, Lon 72.85°E · 2000–2024</p>
+    </div>
+    <div class="slicers">
+      <div class="slicer"><label for="fromYear">From year</label><select id="fromYear"></select></div>
+      <div class="slicer"><label for="toYear">To year</label><select id="toYear"></select></div>
+      <button class="reset" id="resetBtn">Reset</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- KPI row -->
+    <div class="card kpi span-2" id="kpi-temp"><div class="label">Avg temperature</div><div class="value"></div><div class="note"></div></div>
+    <div class="card kpi up span-2" id="kpi-hot"><div class="label">Hottest month</div><div class="value"></div><div class="note"></div></div>
+    <div class="card kpi rain span-2" id="kpi-rain"><div class="label">Avg rainfall</div><div class="value"></div><div class="note"></div></div>
+    <div class="card kpi hum span-2" id="kpi-hum"><div class="label">Avg humidity</div><div class="value"></div><div class="note"></div></div>
+    <div class="card kpi wind span-2" id="kpi-wind"><div class="label">Avg wind speed</div><div class="value"></div><div class="note"></div></div>
+    <div class="card kpi span-2" id="kpi-trend" style="border-top-color:var(--red)"><div class="label">Temp trend</div><div class="value"></div><div class="note"></div></div>
+
+    <!-- Row 1 -->
+    <div class="card span-7">
+      <h3>Yearly rainfall vs. temperature</h3>
+      <div class="sub">Bars: average daily rainfall (mm/day) · Line: average temperature (°C)</div>
+      <div class="chart-box"><canvas id="cYearly"></canvas></div>
+    </div>
+    <div class="card span-5">
+      <h3>Monthly temperature profile</h3>
+      <div class="sub">Average daily high, mean and low across selected years (°C)</div>
+      <div class="chart-box"><canvas id="cTemp"></canvas></div>
+    </div>
+
+    <!-- Row 2 -->
+    <div class="card span-4">
+      <h3>Rainfall by month</h3>
+      <div class="sub">Average mm/day · monsoon peaks in July</div>
+      <div class="chart-box"><canvas id="cRain"></canvas></div>
+    </div>
+    <div class="card span-4">
+      <h3>Humidity & wind over time</h3>
+      <div class="sub">Humidity (%) left axis · Wind (m/s) right axis</div>
+      <div class="chart-box"><canvas id="cHumWind"></canvas></div>
+    </div>
+    <div class="card span-4 insights">
+      <h3>Key insights</h3>
+      <div class="sub">Based on the full 2000–2024 record</div>
+      <ul>
+        <li><span class="dot">1</span><span><b>June is the hottest month</b>, with average daily highs near 48°C. January is the coolest at about 13°C on average.</span></li>
+        <li><span class="dot">2</span><span><b>Rain is seasonal.</b> About two-thirds of the yearly rainfall falls between June and September, peaking in July.</span></li>
+        <li><span class="dot">3</span><span><b>Wind is slowing.</b> Average wind fell from about 2.0 m/s in 2000 to about 1.7 m/s in 2024, roughly 18% lower.</span></li>
+        <li><span class="dot">4</span><span><b>Humidity is trending up,</b> from about 26% in 2000 to about 39% in 2024, with a clear jump in the last few years.</span></li>
+        <li><span class="dot">5</span><span><b>Rainfall spiked in 2020</b> (about 2.8 mm/day, roughly four times normal). Rainfall stayed above average in 2022–2024.</span></li>
+      </ul>
+      <div class="caveat">Data are modelled reanalysis estimates on a grid, not station readings. Rainfall in particular can differ from local gauges, so treat trends as directional.</div>
+    </div>
+
+    <!-- Table -->
+    <div class="card span-12">
+      <h3>Yearly summary</h3>
+      <div class="sub">Click any column header to sort · Values follow the year slicers above</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-k="year">Year</th>
+            <th data-k="t">Avg temp (°C)</th>
+            <th data-k="tmax">Avg high (°C)</th>
+            <th data-k="tmin">Avg low (°C)</th>
+            <th data-k="rain">Rain (mm/day)</th>
+            <th data-k="rh">Humidity (%)</th>
+            <th data-k="ws">Wind (m/s)</th>
+          </tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">Source: NASA POWER, MERRA-2 monthly. Missing values (-999): none in this file. Annual averages are the mean of the 12 monthly values.</div>
+</div>
+
+<script>
+// ---------- Embedded data (NASA POWER monthly, 2000-2024) ----------
+const RAW = {"years":[2000,2001,2002,2003,2004,2005,2006,2007,2008,2009,2010,2011,2012,2013,2014,2015,2016,2017,2018,2019,2020,2021,2022,2023,2024],"p":{"PRECTOTCORR":[[0.65,0.34,0.2,0.0,0.06,0.37,1.01,0.56,0.13,0.0,0.05,0.36],[0.4,0.03,0.24,0.51,0.47,1.1,1.97,0.81,0.54,0.01,0.0,0.37],[0.01,0.28,0.45,0.06,0.63,0.32,0.1,0.48,0.59,0.07,0.05,0.4],[0.09,0.89,0.16,0.02,0.14,0.61,3.33,1.72,1.63,0.0,0.03,0.07],[0.27,0.09,0.0,0.16,0.28,1.58,0.84,1.63,0.51,0.25,0.01,0.45],[0.46,1.2,1.48,0.15,0.63,0.29,1.66,0.35,1.1,0.01,0.06,0.0],[0.1,0.1,0.75,0.16,0.53,1.89,0.97,1.15,0.52,0.32,0.21,0.87],[0.0,1.62,0.67,0.22,0.22,4.32,1.54,0.54,1.13,0.0,0.04,0.11],[0.31,0.2,0.0,1.01,0.73,2.01,2.06,2.05,0.52,0.08,0.0,0.53],[0.49,0.39,0.67,0.3,0.31,0.2,2.65,1.68,1.15,0.12,0.02,0.0],[0.03,0.17,0.23,0.04,0.17,0.83,2.82,3.12,1.51,0.0,0.0,0.11],[0.03,0.53,0.03,0.81,0.51,1.35,1.6,2.25,3.4,0.02,0.0,0.0],[0.1,0.14,0.03,0.78,0.11,0.21,1.43,0.77,3.69,0.36,0.0,0.19],[0.03,2.37,0.32,0.3,0.14,1.41,2.32,1.91,0.09,0.09,0.04,0.02],[0.63,0.12,0.36,0.88,1.17,0.61,1.61,0.42,3.25,0.3,0.1,0.0],[0.24,0.54,2.11,0.76,0.13,0.93,2.79,1.63,3.25,0.13,0.02,0.0],[0.11,0.19,1.1,0.28,0.12,0.57,2.04,1.99,0.13,0.0,0.01,0.0],[0.61,0.16,0.13,0.47,0.3,1.66,1.28,1.46,1.16,0.0,0.13,0.2],[0.01,0.25,0.22,0.29,0.17,2.82,3.41,0.25,0.26,0.05,0.01,0.22],[0.57,0.59,0.32,0.79,1.27,0.92,2.76,0.89,0.9,0.63,0.43,0.28],[1.18,0.2,6.65,0.79,0.56,1.48,2.97,2.35,3.37,0.0,14.01,0.28],[0.62,0.0,0.35,0.33,0.95,1.67,1.2,0.5,1.66,0.71,0.0,0.02],[1.68,0.06,0.13,0.0,0.55,1.35,10.43,3.58,0.57,0.02,0.18,0.04],[0.11,0.0,1.87,0.64,3.43,1.91,4.83,0.44,1.24,0.89,0.14,0.0],[0.03,0.16,0.53,0.6,0.04,1.08,4.49,5.76,1.31,0.06,0.0,0.06]],"RH2M":[[37.19,40.89,20.9,12.42,19.35,23.05,37.68,33.93,26.22,13.17,18.83,28.77],[40.01,24.29,17.85,26.15,22.24,31.1,45.57,38.56,28.98,16.71,18.95,33.22],[30.19,30.18,26.43,16.09,15.67,21.34,23.63,30.49,34.57,24.62,26.86,34.84],[36.23,44.06,30.53,19.21,11.7,21.7,51.34,47.38,43.53,22.5,21.4,36.35],[45.99,31.04,14.41,16.28,18.47,28.04,29.27,43.44,29.95,29.5,24.84,32.05],[50.07,55.23,52.23,24.05,23.68,20.14,42.39,30.97,41.36,22.46,25.59,19.91],[30.78,29.94,39.87,18.09,19.15,32.12,38.49,46.95,42.47,38.27,42.27,51.33],[39.63,56.82,45.79,22.5,19.1,38.23,45.35,40.19,38.0,17.56,25.48,37.04],[35.45,31.48,18.21,33.88,22.82,39.44,42.64,48.27,39.55,30.95,22.99,39.69],[48.25,40.66,31.07,28.51,18.74,20.57,40.58,39.19,42.56,22.71,26.81,28.49],[29.2,31.77,24.83,16.68,17.45,25.94,46.29,57.22,49.91,34.37,24.0,26.7],[28.29,45.87,27.61,28.31,21.5,28.89,41.33,53.21,62.39,36.52,36.1,23.47],[35.75,32.36,19.86,33.0,18.39,21.46,34.5,40.26,53.21,35.12,30.25,36.79],[31.49,54.32,41.04,31.08,17.08,29.74,39.46,49.32,34.71,33.6,29.76,25.72],[41.2,34.37,35.67,30.56,29.81,24.5,36.74,34.4,51.07,39.22,28.42,27.71],[40.14,44.72,52.41,39.34,18.77,29.41,46.27,47.31,39.43,41.98,35.31,26.69],[33.55,25.5,41.2,26.07,19.78,26.23,40.79,48.43,35.42,21.79,20.73,24.14],[47.03,34.63,29.2,21.78,20.65,35.27,42.04,38.41,40.11,19.87,30.28,30.36],[28.45,32.28,26.43,24.21,18.8,38.5,48.11,43.1,35.95,25.6,26.95,33.68],[49.23,49.26,40.41,31.23,27.96,24.5,40.63,48.2,40.23,44.7,49.55,40.26],[58.14,45.86,66.28,56.36,34.08,36.4,43.97,53.94,54.03,26.92,41.05,56.14],[52.7,43.22,36.3,28.68,27.23,34.08,39.0,36.08,53.5,41.27,29.65,32.27],[57.29,48.74,32.85,14.7,20.77,28.75,69.48,76.66,58.79,39.0,39.42,31.92],[36.87,30.36,43.38,39.42,37.62,48.6,62.3,48.06,46.07,43.07,49.13,39.89],[38.59,35.18,32.98,32.0,18.44,27.13,48.2,65.42,59.82,36.81,36.13,33.79]],"T2M":[[14.2,14.31,21.73,31.91,37.56,37.99,36.8,37.11,34.35,29.56,21.59,16.15],[13.1,17.23,23.98,29.11,37.4,37.78,35.85,35.8,33.28,28.97,21.94,16.97],[14.81,16.5,23.99,31.11,36.94,39.36,39.2,37.43,32.55,28.35,22.06,16.73],[14.31,17.1,22.48,30.37,34.45,39.17,34.76,35.05,32.59,27.54,19.69,15.92],[14.16,18.52,26.83,32.1,35.7,37.69,38.37,35.35,33.78,26.15,22.38,16.6],[12.43,14.64,22.32,27.76,32.87,39.09,36.8,37.49,32.84,28.0,20.34,14.87],[13.26,21.16,22.46,30.16,37.88,35.93,37.6,35.04,32.58,28.6,21.05,14.13],[13.29,16.41,21.44,32.05,36.04,36.97,36.29,36.33,33.69,27.83,22.07,14.28],[12.14,15.81,25.93,28.5,35.36,37.06,36.47,34.22,32.59,28.6,21.84,16.58],[14.37,17.3,23.73,28.79,36.09,37.89,37.1,36.84,31.95,27.55,20.13,15.86],[14.75,17.42,26.56,32.72,36.43,37.71,35.89,33.36,31.2,28.32,21.22,14.27],[12.99,15.95,23.88,28.38,36.97,38.42,36.59,34.17,30.31,27.32,22.51,15.04],[12.11,14.14,22.29,29.04,34.97,38.65,38.07,35.79,30.59,25.87,20.23,14.63],[12.55,15.8,22.25,28.68,35.63,37.62,37.38,34.0,33.42,28.96,20.56,15.59],[13.37,15.44,21.78,28.26,33.06,38.51,37.13,36.19,30.59,26.32,20.7,14.88],[13.55,17.21,20.6,28.56,35.31,36.76,35.09,34.15,31.42,26.43,20.57,15.76],[14.96,17.97,23.47,29.99,36.95,38.9,37.24,34.25,33.09,28.99,21.93,18.52],[13.2,18.16,23.27,31.51,36.13,36.75,36.37,36.04,31.85,28.59,20.11,15.45],[14.24,18.22,25.02,30.38,35.09,36.19,35.12,34.98,33.12,27.27,21.18,14.73],[12.23,14.41,20.86,30.41,33.51,37.81,37.03,34.99,34.94,26.66,20.11,13.99],[11.61,16.63,19.58,25.8,33.37,36.68,36.46,34.52,31.14,26.97,18.6,13.92],[12.56,18.0,24.16,27.97,33.97,36.32,37.31,36.57,32.39,27.63,20.74,15.05],[13.24,16.36,26.26,33.37,36.2,36.69,32.09,30.02,31.08,27.55,21.23,17.12],[12.34,19.79,23.17,27.74,31.46,34.3,33.27,35.01,33.16,27.09,20.74,16.08],[13.85,16.23,22.3,28.3,36.38,38.63,37.03,32.64,31.71,29.42,22.85,14.85]],"T2M_MAX":[[26.51,30.97,38.82,45.68,47.97,48.77,46.56,46.35,44.93,41.99,35.39,28.0],[26.61,30.93,39.12,46.22,49.5,46.2,45.12,45.02,43.29,40.51,37.17,29.37],[27.85,30.62,39.7,45.29,48.51,49.2,48.36,46.11,41.77,41.42,34.39,28.53],[27.15,31.37,37.14,44.17,47.29,49.67,47.03,43.68,42.0,38.95,34.7,30.12],[27.65,33.96,40.41,44.37,48.15,47.76,46.88,44.39,44.66,39.34,32.71,29.47],[23.52,27.69,36.72,40.8,44.54,49.17,45.87,45.98,45.11,40.86,32.84,27.48],[27.72,32.76,37.56,45.68,48.62,46.56,46.67,43.6,42.29,42.56,34.01,25.94],[28.6,29.09,39.75,46.06,47.1,49.64,44.37,44.55,44.63,39.19,35.79,25.47],[24.28,35.22,38.83,44.61,46.35,45.7,46.53,43.64,43.11,41.54,37.02,29.91],[27.07,30.33,35.84,45.49,47.61,48.52,46.89,45.42,42.57,41.48,34.61,28.39],[26.27,31.96,41.55,46.13,50.41,50.45,46.57,41.51,41.34,39.46,34.24,26.48],[24.28,28.96,40.1,44.84,48.4,47.62,45.29,45.56,37.43,37.93,33.72,29.44],[22.56,29.35,40.15,41.23,48.07,48.03,49.17,44.89,42.2,38.28,32.03,28.48],[26.88,26.29,35.26,40.33,48.79,48.55,45.38,43.1,42.27,39.67,31.67,30.05],[25.67,27.54,35.12,44.67,46.86,48.34,47.11,44.41,40.05,39.81,32.09,29.3],[24.84,31.62,38.17,43.6,46.44,46.92,44.65,42.62,42.24,37.72,31.42,28.31],[25.57,33.89,38.07,43.7,50.05,47.97,46.55,42.98,42.57,40.76,33.21,29.8],[24.5,31.38,41.4,45.87,47.85,48.95,44.63,44.29,41.16,40.84,32.17,27.48],[25.86,33.11,40.94,45.74,47.62,48.89,45.4,42.7,42.34,40.17,35.06,28.8],[22.67,25.91,39.23,44.05,47.69,49.0,47.39,43.72,45.99,37.09,33.33,26.89],[23.43,31.24,29.93,39.73,48.33,47.34,47.36,44.11,40.0,39.19,33.14,25.08],[24.07,32.25,38.84,44.04,46.6,47.22,46.92,45.11,42.24,39.64,34.37,26.28],[24.79,30.72,42.66,46.8,48.35,47.25,42.08,36.5,39.02,38.87,35.92,28.27],[24.52,34.41,36.17,41.71,45.75,45.14,44.83,44.26,43.1,40.57,32.13,26.55],[25.94,29.35,37.92,41.03,49.29,48.34,48.29,41.14,40.55,41.16,36.2,27.93]],"T2M_MIN":[[0.6,4.54,6.57,14.24,24.05,27.95,27.02,28.33,22.87,16.55,9.62,6.07],[3.43,2.45,10.13,13.59,26.22,29.55,28.31,27.45,21.54,16.72,11.42,7.28],[4.81,1.82,9.74,16.52,22.03,27.76,31.12,28.87,23.2,17.13,11.27,6.67],[4.19,4.58,4.41,14.36,14.55,28.66,26.03,27.95,22.03,16.01,8.02,5.04],[4.24,4.27,11.13,18.76,17.84,27.51,29.87,27.47,23.59,14.65,13.34,4.66],[2.42,3.27,11.52,11.63,21.73,27.52,27.48,28.03,22.59,15.02,6.55,5.41],[0.27,9.61,12.47,14.04,24.62,24.64,28.32,27.23,22.57,17.6,8.4,4.26],[1.95,6.99,9.46,13.95,25.25,26.91,28.67,27.01,21.29,16.72,11.45,3.57],[-0.12,2.51,13.47,15.05,24.78,27.91,27.4,26.02,23.05,16.91,9.83,5.28],[4.5,5.08,12.71,14.22,22.38,25.75,28.73,26.98,22.94,14.83,8.96,5.87],[4.67,3.73,11.77,19.26,24.78,25.26,26.82,25.15,19.93,16.48,9.28,3.73],[1.73,5.38,8.31,14.85,24.4,27.31,28.73,25.7,22.13,15.57,11.53,2.19],[2.07,-0.59,7.63,18.57,21.05,26.92,29.05,28.42,19.57,15.34,9.26,4.45],[1.16,4.58,7.23,15.86,19.79,26.31,28.97,25.93,24.06,16.71,11.16,0.08],[0.65,3.12,8.69,15.7,21.12,27.14,28.7,27.37,22.14,15.84,10.03,3.92],[2.95,6.7,7.41,14.99,21.98,26.71,27.08,25.81,20.59,14.16,10.13,5.09],[4.89,6.15,12.32,17.38,23.61,30.18,26.76,25.39,25.14,14.82,11.94,8.32],[3.39,3.91,9.01,14.39,23.17,26.55,28.5,27.6,21.64,15.66,9.61,3.67],[4.84,6.81,12.53,14.62,21.69,27.17,27.56,27.2,22.5,15.97,10.1,3.1],[2.49,3.0,8.36,15.35,21.99,27.26,27.66,26.29,23.39,17.6,8.36,1.11],[2.52,2.85,9.1,13.41,21.92,24.02,27.3,26.67,22.53,14.95,5.27,2.5],[2.36,5.47,11.19,12.15,22.94,25.23,29.19,28.38,24.49,14.51,10.24,5.03],[2.9,4.52,10.39,19.41,22.35,22.62,25.94,24.55,23.2,16.66,10.54,6.3],[-0.21,5.15,12.63,14.69,19.35,19.5,26.43,27.29,21.43,16.58,10.19,7.11],[4.8,4.26,4.61,16.82,17.67,28.02,28.53,25.85,24.47,19.93,12.51,4.85]],"WS2M":[[1.58,1.49,1.6,1.73,3.09,2.98,2.73,2.49,2.09,1.3,1.58,1.51],[1.34,1.63,1.62,1.83,2.4,2.59,2.58,2.35,1.71,1.23,1.34,1.18],[1.16,1.48,1.67,1.93,2.26,2.4,3.01,2.03,1.58,1.28,1.31,1.3],[1.25,1.4,1.5,1.93,2.02,2.43,2.24,1.85,1.5,1.14,1.45,1.36],[1.34,1.44,1.44,1.85,2.31,2.13,2.51,1.92,1.84,1.46,1.23,1.43],[1.3,1.38,1.54,1.67,1.86,2.61,2.15,2.49,1.85,1.46,1.4,1.29],[1.46,1.37,1.65,1.89,1.85,1.97,2.44,2.3,1.76,1.44,1.34,1.48],[1.27,1.57,1.51,1.77,1.89,2.47,1.78,2.24,1.24,1.11,1.17,1.41],[1.4,1.5,1.49,1.68,1.65,2.23,2.22,2.12,1.63,1.35,1.31,1.44],[1.37,1.45,1.55,1.98,2.13,2.54,1.99,2.05,1.38,1.2,1.18,1.23],[1.18,1.54,1.6,1.79,2.05,2.08,2.25,1.85,1.59,1.29,1.24,1.22],[1.19,1.54,1.54,1.66,1.87,1.97,1.93,1.94,1.41,1.27,1.31,1.37],[1.34,1.73,1.81,1.74,2.03,2.63,2.3,2.17,1.63,1.07,1.19,1.5],[1.33,1.37,1.57,1.73,2.2,2.36,2.13,1.99,1.75,1.18,1.29,1.24],[1.24,1.41,1.57,1.63,1.55,2.79,2.15,2.08,1.62,1.28,1.21,1.18],[1.2,1.5,1.52,1.67,1.69,1.99,2.02,1.93,1.7,1.23,1.23,1.2],[1.18,1.28,1.46,1.85,1.93,2.16,2.05,1.77,1.6,1.24,1.24,1.26],[1.35,1.37,1.45,1.84,1.75,2.09,2.25,2.44,1.31,1.15,1.19,1.25],[1.34,1.39,1.53,1.93,2.02,2.29,2.39,2.5,1.94,1.31,1.51,1.3],[1.41,1.44,1.66,1.69,1.8,2.35,2.3,2.07,1.88,1.23,1.44,1.17],[1.33,1.49,1.51,1.57,1.91,1.91,2.44,2.46,1.44,1.3,1.38,1.2],[1.25,1.3,1.69,2.06,1.69,2.21,2.52,2.13,1.86,1.48,1.34,1.16],[1.16,1.61,1.55,1.81,2.16,2.59,2.07,1.89,1.48,1.45,1.42,1.18],[1.45,1.53,1.44,1.54,1.99,2.3,2.17,2.33,2.0,1.39,1.2,1.27],[1.09,1.41,1.6,2.02,1.99,2.85,2.0,1.91,1.33,1.24,1.24,1.29]]}};
+const ALL_YEARS = RAW.years;
+const P = RAW.p; // P[param][yearIndex][monthIndex]
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const C = { blue:'#6FB1F2', navy:'#4A7FC4', orange:'#F5A97A', purple:'#B9A3E3', teal:'#7FD1C7', gold:'#F7D774', red:'#EE8B8B', grey:'#B8C2CE' };
+
+// ---------- Helpers ----------
+const mean = a => a.reduce((s,x)=>s+x,0)/a.length;
+const fmt = (v,d=1) => v.toFixed(d);
+function linSlope(xs, ys){
+  const mx=mean(xs), my=mean(ys);
+  let num=0, den=0;
+  xs.forEach((x,i)=>{ num+=(x-mx)*(ys[i]-my); den+=(x-mx)**2; });
+  return den ? num/den : 0;
+}
+
+// ---------- Slicers ----------
+const fromSel = document.getElementById('fromYear');
+const toSel = document.getElementById('toYear');
+ALL_YEARS.forEach(y=>{
+  fromSel.add(new Option(y,y));
+  toSel.add(new Option(y,y));
+});
+fromSel.value = ALL_YEARS[0];
+toSel.value = ALL_YEARS[ALL_YEARS.length-1];
+fromSel.onchange = () => { if (+fromSel.value > +toSel.value) toSel.value = fromSel.value; update(); };
+toSel.onchange   = () => { if (+toSel.value < +fromSel.value) fromSel.value = toSel.value; update(); };
+document.getElementById('resetBtn').onclick = () => {
+  fromSel.value = ALL_YEARS[0]; toSel.value = ALL_YEARS[ALL_YEARS.length-1]; update();
+};
+
+// ---------- Charts ----------
+const baseOpts = {
+  responsive:true, maintainAspectRatio:false, animation:{duration:300},
+  plugins:{ legend:{ position:'bottom', labels:{ usePointStyle:true, boxWidth:8, font:{size:11} } } },
+  scales:{ x:{ grid:{display:false}, ticks:{font:{size:11}} }, y:{ grid:{color:'#F0F0F0'}, ticks:{font:{size:11}} } }
+};
+
+const cYearly = new Chart(document.getElementById('cYearly'), {
+  data:{ labels:[], datasets:[
+    { type:'bar', label:'Rain (mm/day)', data:[], backgroundColor:C.teal+'CC', borderRadius:3, yAxisID:'y' },
+    { type:'line', label:'Avg temp (°C)', data:[], borderColor:C.orange, backgroundColor:C.orange, tension:.3, pointRadius:3, borderWidth:2, yAxisID:'y1' }
+  ]},
+  options:{ ...baseOpts, interaction:{mode:'index',intersect:false},
+    scales:{
+      x:{ grid:{display:false} },
+      y:{ position:'left', beginAtZero:true, title:{display:true,text:'mm/day',font:{size:11}}, grid:{color:'#F0F0F0'} },
+      y1:{ position:'right', title:{display:true,text:'°C',font:{size:11}}, grid:{display:false} }
+    }
+  }
+});
+
+const cTemp = new Chart(document.getElementById('cTemp'), {
+  type:'line',
+  data:{ labels:MONTHS, datasets:[
+    { label:'Avg high', data:[], borderColor:C.red, backgroundColor:C.red+'22', fill:'+1', tension:.35, pointRadius:2, borderWidth:2 },
+    { label:'Mean', data:[], borderColor:C.orange, tension:.35, pointRadius:2, borderWidth:2.5, fill:false },
+    { label:'Avg low', data:[], borderColor:C.blue, backgroundColor:C.blue+'22', fill:'-1', tension:.35, pointRadius:2, borderWidth:2 }
+  ]},
+  options:{ ...baseOpts, interaction:{mode:'index',intersect:false}, plugins:{...baseOpts.plugins, legend:{position:'bottom',labels:{usePointStyle:true,boxWidth:8,font:{size:11}}}} }
+});
+
+const cRain = new Chart(document.getElementById('cRain'), {
+  type:'bar',
+  data:{ labels:MONTHS, datasets:[{ label:'Rain (mm/day)', data:[], backgroundColor:MONTHS.map((_,i)=> (i>=5&&i<=8)?C.blue:C.blue+'55'), borderRadius:3 }]},
+  options:{ ...baseOpts, plugins:{...baseOpts.plugins, legend:{display:false}} }
+});
+
+const cHumWind = new Chart(document.getElementById('cHumWind'), {
+  type:'line',
+  data:{ labels:[], datasets:[
+    { label:'Humidity (%)', data:[], borderColor:C.purple, backgroundColor:C.purple, tension:.3, pointRadius:2, borderWidth:2, yAxisID:'y' },
+    { label:'Wind (m/s)', data:[], borderColor:C.gold, backgroundColor:C.gold, tension:.3, pointRadius:2, borderWidth:2, yAxisID:'y1' }
+  ]},
+  options:{ ...baseOpts, interaction:{mode:'index',intersect:false},
+    scales:{
+      x:{ grid:{display:false}, ticks:{font:{size:10}, maxRotation:0, autoSkip:true} },
+      y:{ position:'left', title:{display:true,text:'%',font:{size:11}}, grid:{color:'#F0F0F0'} },
+      y1:{ position:'right', title:{display:true,text:'m/s',font:{size:11}}, grid:{display:false} }
+    }
+  }
+});
+
+// ---------- Table state ----------
+let rows = [];
+let sortKey = 'year', sortDir = -1;
+
+function renderTable(){
+  const sorted = [...rows].sort((a,b)=> (a[sortKey]-b[sortKey]) * sortDir);
+  const maxRain = Math.max(...rows.map(r=>r.rain));
+  document.getElementById('tbody').innerHTML = sorted.map(r=>`
+    <tr>
+      <td>${r.year}</td>
+      <td>${fmt(r.t)}</td>
+      <td>${fmt(r.tmax)}</td>
+      <td>${fmt(r.tmin)}</td>
+      <td class="bar-cell"><i style="width:${(r.rain/maxRain*70).toFixed(0)}px"></i><span>${fmt(r.rain,2)}</span></td>
+      <td>${fmt(r.rh)}</td>
+      <td>${fmt(r.ws,2)}</td>
+    </tr>`).join('');
+}
+document.querySelectorAll('thead th').forEach(th=>{
+  th.onclick = () => {
+    const k = th.dataset.k;
+    sortDir = (sortKey===k) ? -sortDir : -1;
+    sortKey = k;
+    renderTable();
+  };
+});
+
+// ---------- Main update ----------
+function update(){
+  const f = +fromSel.value, t = +toSel.value;
+  const idx = ALL_YEARS.map((y,i)=>[y,i]).filter(([y])=> y>=f && y<=t).map(([,i])=>i);
+  const years = idx.map(i=>ALL_YEARS[i]);
+
+  // Per-year averages
+  const yr = idx.map(i => ({
+    year: ALL_YEARS[i],
+    t:    mean(P.T2M[i]),
+    tmax: mean(P.T2M_MAX[i]),
+    tmin: mean(P.T2M_MIN[i]),
+    rain: mean(P.PRECTOTCORR[i]),
+    rh:   mean(P.RH2M[i]),
+    ws:   mean(P.WS2M[i]),
+  }));
+  rows = yr;
+
+  // Monthly climatology across selected years
+  const clim = k => MONTHS.map((_,m)=> mean(idx.map(i=>P[k][i][m])));
+  const cT = clim('T2M'), cHi = clim('T2M_MAX'), cLo = clim('T2M_MIN'), cR = clim('PRECTOTCORR');
+
+  // KPIs
+  const avgT = mean(yr.map(r=>r.t));
+  const avgR = mean(yr.map(r=>r.rain));
+  const avgH = mean(yr.map(r=>r.rh));
+  const avgW = mean(yr.map(r=>r.ws));
+  const hotM = cHi.indexOf(Math.max(...cHi));
+  const wetM = cR.indexOf(Math.max(...cR));
+  const tSlope = linSlope(years, yr.map(r=>r.t)) * 10; // °C per decade
+  const wSlope = linSlope(years, yr.map(r=>r.ws));
+  const wChange = (wSlope * (years[years.length-1]-years[0])) / mean(yr.map(r=>r.ws)) * 100;
+
+  setKpi('kpi-temp', fmt(avgT), '°C', years.length>1 ? `${f}–${t} average` : `${f} average`);
+  setKpi('kpi-hot', MONTHS[hotM], '', `Avg high ${fmt(cHi[hotM])}°C · mean ${fmt(cT[hotM])}°C`);
+  setKpi('kpi-rain', fmt(avgR,2), 'mm/day', `Wettest month: ${MONTHS[wetM]} (${fmt(cR[wetM],2)} mm/day)`);
+  setKpi('kpi-hum', fmt(avgH), '%', 'Relative humidity at 2 m');
+  setKpi('kpi-wind', fmt(avgW,2), 'm/s', `${wChange>=0?'+':''}${fmt(wChange,0)}% change over period`);
+  const tr = document.getElementById('kpi-trend');
+  const trendVal = (tSlope>=0?'+':'') + fmt(tSlope,2);
+  tr.querySelector('.value').innerHTML = `${trendVal} <small>°C / decade</small>`;
+  tr.querySelector('.note').textContent = Math.abs(tSlope)<0.1 ? 'Essentially flat over this period' : (tSlope>0 ? 'Warming trend in this period' : 'Cooling trend in this period');
+
+  // Charts
+  cYearly.data.labels = years;
+  cYearly.data.datasets[0].data = yr.map(r=>+r.rain.toFixed(3));
+  cYearly.data.datasets[1].data = yr.map(r=>+r.t.toFixed(2));
+  cYearly.update('none');
+
+  cTemp.data.datasets[0].data = cHi.map(v=>+v.toFixed(2));
+  cTemp.data.datasets[1].data = cT.map(v=>+v.toFixed(2));
+  cTemp.data.datasets[2].data = cLo.map(v=>+v.toFixed(2));
+  cTemp.update('none');
+
+  cRain.data.datasets[0].data = cR.map(v=>+v.toFixed(3));
+  cRain.update('none');
+
+  cHumWind.data.labels = years;
+  cHumWind.data.datasets[0].data = yr.map(r=>+r.rh.toFixed(2));
+  cHumWind.data.datasets[1].data = yr.map(r=>+r.ws.toFixed(3));
+  cHumWind.update('none');
+
+  renderTable();
+}
+
+function setKpi(id, value, unit, note){
+  const el = document.getElementById(id);
+  el.querySelector('.value').innerHTML = `${value} ${unit ? `<small>${unit}</small>` : ''}`;
+  el.querySelector('.note').textContent = note;
+}
+
+update();
+</script>
+</body>
+</html>
